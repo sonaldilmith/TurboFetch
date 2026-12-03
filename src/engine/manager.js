@@ -7,6 +7,7 @@ const { EventEmitter } = require('node:events');
 
 const { DownloadTask } = require('./task');
 const { TokenBucket } = require('./tokenbucket');
+const { normalizeProxySetting } = require('./proxy');
 
 const DEFAULT_SETTINGS = {
   downloadDir: path.join(os.homedir(), 'Downloads'),
@@ -17,6 +18,7 @@ const DEFAULT_SETTINGS = {
   insecure: false,
   autoResume: true,
   userAgent: null,
+  proxy: 'auto', // 'auto' = environment, 'none' = direct, or an explicit proxy URL
 };
 
 function dataDir() {
@@ -94,6 +96,9 @@ class DownloadManager extends EventEmitter {
       retries: this.settings.retries,
       userAgent: this.settings.userAgent || undefined,
       bucket: this.bucket,
+      proxy: options.proxy || this.settings.proxy,
+      auth: options.auth || null,
+      env: this.settings.env || process.env,
       claim,
       releaseClaim: release,
     });
@@ -251,6 +256,7 @@ class DownloadManager extends EventEmitter {
     next.retries = clampInt(next.retries, 0, 10, 3);
     next.autoResume = Boolean(next.autoResume);
     next.insecure = Boolean(next.insecure);
+    next.proxy = normalizeProxySetting(next.proxy);
     if (typeof next.downloadDir !== 'string' || !next.downloadDir.trim()) {
       next.downloadDir = DEFAULT_SETTINGS.downloadDir;
     }
@@ -295,6 +301,8 @@ class DownloadManager extends EventEmitter {
         connections: t.connections,
         headers: t.headers,
         insecure: t.insecure,
+        proxy: t.proxy,
+        auth: t.auth,
         dest: t.dest,
         size: t.size,
         ranges: t.ranges,
@@ -351,6 +359,9 @@ class DownloadManager extends EventEmitter {
         retries: this.settings.retries,
         userAgent: this.settings.userAgent || undefined,
         bucket: this.bucket,
+        proxy: saved.proxy || this.settings.proxy,
+        auth: saved.auth || null,
+        env: this.settings.env || process.env,
         state: saved.state,
         createdAt: saved.createdAt,
         completedAt: saved.completedAt,

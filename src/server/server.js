@@ -107,6 +107,8 @@ async function handle(req, res, manager, sseClients) {
         dir: body.dir || undefined,
         filename: body.filename || undefined,
         connections: body.connections ? Number(body.connections) : undefined,
+        proxy: body.proxy || undefined,
+        auth: body.auth || undefined,
       });
       added.push(task.toJSON());
     }

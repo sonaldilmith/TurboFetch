@@ -35,6 +35,8 @@ node src/cli.js get URL -> headless download straight from a terminal
 | Range loss | If the origin answers a partial request with the whole body mid-transfer, the task restarts as one stream rather than mixing bytes from two responses |
 | If-Range | Resumed segments send `If-Range` (ETag or Last-Modified), so a changed remote file forces a clean restart |
 | Rate limit | Shared token bucket, so the limit covers all connections of all files |
+| Proxy | `auto` (reads HTTPS_PROXY / HTTP_PROXY / ALL_PROXY / NO_PROXY, loopback always direct), `none`, or an explicit URL with credentials; HTTPS targets are tunnelled with CONNECT and keep segmented ranges |
+| Origin auth | `--user user:pass` sends Basic credentials, including after a redirect |
 | Server fallbacks | Works with servers that ignore `Range` (single stream) and with chunked responses of unknown size |
 | Filenames | `Content-Disposition` incl. RFC 5987, URL decoding, Windows reserved names / illegal chars, no overwrite |
 | Live UI | Local web app with per-task speed, ETA, progress, filters, settings drawer — updates over Server-Sent Events |
@@ -159,7 +161,8 @@ and `TURBOFETCH_PORT=8080` to pin the port.
 ## Development
 
 ```bat
-npm test               :: 27 unit + integration tests, incl. pause/resume,
+npm test               :: 38 unit + integration tests, incl. proxy (forward + CONNECT),
+                       :: Basic auth, pause/resume,
                        :: dropped connections, range loss, duplicate links,
                        :: digest mismatch, If-Range, Retry-After, gzip guard,
                        :: rate limiting, unknown sizes

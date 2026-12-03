@@ -35,6 +35,8 @@ function parseArgs(argv) {
     else if (arg === '-c' || arg === '--connections') opts.flags.connections = Number(argv[++i]);
     else if (arg === '--retries') opts.flags.retries = Number(argv[++i]);
     else if (arg === '--limit') opts.flags.limit = Number(argv[++i]);
+    else if (arg === '--proxy') opts.flags.proxy = argv[++i];
+    else if (arg === '--user' || arg === '--auth') opts.flags.auth = argv[++i];
     else if (arg === '-q' || arg === '--quiet') opts.flags.quiet = true;
     else if (arg === '-h' || arg === '--help') opts.flags.help = true;
     else if (arg.startsWith('-')) opts.flags[arg.replace(/^--?/, '')] = true;
@@ -59,6 +61,8 @@ ${bold('Options')}
   -c, --connections <n>    parallel connections per file (1-32, default 8)
       --retries <n>        retries per connection (default 3)
       --limit <KB/s>       global speed limit, 0 = unlimited
+      --proxy <value>      auto (environment), none, or http://user:pass@host:port
+      --user <user:pass>   origin Basic credentials
   -q, --quiet              no live progress line
   -h, --help               this text
 `);
@@ -85,6 +89,8 @@ async function downloadOne(url, flags, index, total) {
     connections: flags.connections || 8,
     retries: Number.isFinite(flags.retries) ? flags.retries : 3,
     bucket: flags.limit ? new TokenBucket(flags.limit * 1024) : null,
+    proxy: flags.proxy || 'auto',
+    auth: flags.auth || null,
   });
 
   if (total > 1) console.log(`\n${bold(`[${index + 1}/${total}]`)} ${dim(url)}`);

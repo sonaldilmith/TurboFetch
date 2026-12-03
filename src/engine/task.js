@@ -32,6 +32,9 @@ class DownloadTask extends EventEmitter {
     this.retries = Number.isFinite(options.retries) ? options.retries : 3;
     this.userAgent = options.userAgent;
     this.bucket = options.bucket || null;
+    this.proxy = options.proxy ?? 'auto'; // 'auto' | 'none' | explicit URL
+    this.auth = options.auth || null; // origin Basic credentials: 'user:pass' or {user, pass}
+    this.env = options.env || process.env;
     this.claim = options.claim || null; // (desiredPath) => freePath, shared with the queue
     this.releaseClaim = options.releaseClaim || null;
 
@@ -201,6 +204,9 @@ class DownloadTask extends EventEmitter {
       insecure: this.insecure,
       timeoutMs: 30000,
       userAgent: this.userAgent,
+      proxy: this.proxy,
+      auth: this.auth,
+      env: this.env,
     });
 
     this.size = info.size;
@@ -372,6 +378,9 @@ class DownloadTask extends EventEmitter {
           timeoutMs: 30000,
           signal: this.ac ? this.ac.signal : null,
           userAgent: this.userAgent,
+          proxy: this.proxy,
+          auth: this.auth,
+          env: this.env,
           // Ask the origin to send the whole body (200) if the entity changed,
           // instead of bytes that belong to a different revision of the file.
           ifRange: seg.done > 0 ? this.etag || this.lastModified : null,

@@ -28,6 +28,7 @@ const els = {
   setMaxActive: $('#setMaxActive'),
   setSpeed: $('#setSpeed'),
   setRetries: $('#setRetries'),
+  setProxy: $('#setProxy'),
   setAutoResume: $('#setAutoResume'),
   setInsecure: $('#setInsecure'),
   connVal: $('#connVal'),
@@ -455,6 +456,7 @@ function openSettings() {
     els.setMaxActive.value = s.maxActive;
     els.setSpeed.value = s.speedLimitKBps;
     els.setRetries.value = s.retries;
+    els.setProxy.value = s.proxy || 'auto';
     els.setAutoResume.checked = s.autoResume;
     els.setInsecure.checked = s.insecure;
     els.connVal.textContent = s.connections;
@@ -483,6 +485,7 @@ els.resetSettings.addEventListener('click', () => {
   els.setMaxActive.value = 3;
   els.setSpeed.value = 0;
   els.setRetries.value = 3;
+  els.setProxy.value = 'auto';
   els.setAutoResume.checked = true;
   els.setInsecure.checked = false;
   els.connVal.textContent = '8';
@@ -500,6 +503,7 @@ els.settingsForm.addEventListener('submit', async (event) => {
         maxActive: Number(els.setMaxActive.value),
         speedLimitKBps: Number(els.setSpeed.value) || 0,
         retries: Number(els.setRetries.value),
+        proxy: els.setProxy.value || 'auto',
         autoResume: els.setAutoResume.checked,
         insecure: els.setInsecure.checked,
       }),
