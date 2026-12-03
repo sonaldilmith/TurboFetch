@@ -16,7 +16,8 @@ const path = require('node:path');
 
 const { DownloadTask } = require('./engine/task');
 const { TokenBucket } = require('./engine/tokenbucket');
-const { formatBytes, formatEta, formatSpeed, sanitizeFilename } = require('./engine/util');
+const { dataDir } = require('./engine/manager');
+const { formatBytes, formatEta, formatSpeed, sanitizeFilename, parseHeaders } = require('./engine/util');
 
 const COLOR = process.stdout.isTTY && !process.env.NO_COLOR;
 const c = (code) => (s) => (COLOR ? `\u001b[${code}m${s}\u001b[0m` : String(s));
@@ -37,6 +38,9 @@ function parseArgs(argv) {
     else if (arg === '--limit') opts.flags.limit = Number(argv[++i]);
     else if (arg === '--proxy') opts.flags.proxy = argv[++i];
     else if (arg === '--user' || arg === '--auth') opts.flags.auth = argv[++i];
+    else if (arg === '-H' || arg === '--header') {
+      (opts.flags.header || (opts.flags.header = [])).push(argv[++i]);
+    } else if (arg === '--json') opts.flags.json = true;
     else if (arg === '-q' || arg === '--quiet') opts.flags.quiet = true;
     else if (arg === '-h' || arg === '--help') opts.flags.help = true;
     else if (arg.startsWith('-')) opts.flags[arg.replace(/^--?/, '')] = true;
@@ -51,6 +55,7 @@ ${bold('TurboFetch')} — multithreaded, resumable download engine for Windows 1
 
 ${bold('Usage')}
   turbofetch get <url> [url...] [options]
+  turbofetch list [--json]
   turbofetch serve [--no-open]
   turbofetch hash <file>
   turbofetch version
@@ -63,6 +68,7 @@ ${bold('Options')}
       --limit <KB/s>       global speed limit, 0 = unlimited
       --proxy <value>      auto (environment), none, or http://user:pass@host:port
       --user <user:pass>   origin Basic credentials
+  -H, --header <header>    extra request header, repeatable ("Referer: …")
   -q, --quiet              no live progress line
   -h, --help               this text
 `);
@@ -91,6 +97,7 @@ async function downloadOne(url, flags, index, total) {
     bucket: flags.limit ? new TokenBucket(flags.limit * 1024) : null,
     proxy: flags.proxy || 'auto',
     auth: flags.auth || null,
+    headers: parseHeaders(flags.header),
   });
 
   if (total > 1) console.log(`\n${bold(`[${index + 1}/${total}]`)} ${dim(url)}`);
@@ -152,6 +159,20 @@ async function main() {
     return;
   }
 
+  if (command === 'list') {
+    const state = await readQueue();
+    if (!state) {
+      console.log('No saved queue yet — nothing has been downloaded.');
+      return;
+    }
+    if (argv.includes('--json')) {
+      console.log(JSON.stringify(state, null, 2));
+      return;
+    }
+    printQueue(state);
+    return;
+  }
+
   if (command === 'serve') {
     process.argv = [process.argv[0], 'app.js', ...argv.slice(1)];
     require('./server/app');
@@ -204,3 +225,81 @@ main().catch((err) => {
   console.error(red(`Error: ${err && err.message ? err.message : err}`));
   process.exitCode = 1;
 });
+
+/* ---------------------------------------------------------------- queue list */
+
+function readMarker() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dataDir(), 'server.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function getJson(port, urlPath) {
+  return new Promise((resolve, reject) => {
+    const req = require('node:http').get(
+      { host: '127.0.0.1', port, path: urlPath, timeout: 1200 },
+      (res) => {
+        let data = '';
+        res.on('data', (c) => (data += c));
+        res.on('end', () => {
+          try {
+            resolve(JSON.parse(data));
+          } catch (err) {
+            reject(err);
+          }
+        });
+      },
+    );
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+  });
+}
+
+/**
+ * Live state from a running engine when there is one, otherwise the last
+ * checkpoint on disk, so `list` works before and after the app is started.
+ */
+async function readQueue() {
+  const marker = readMarker();
+  if (marker && marker.port) {
+    try {
+      return await getJson(marker.port, '/api/state');
+    } catch {
+      /* engine not answering: fall back to the saved file */
+    }
+  }
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dataDir(), 'state.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function printQueue(state) {
+  const tasks = state.tasks || [];
+  if (!tasks.length) {
+    console.log('No downloads queued.');
+    return;
+  }
+  const rows = tasks.map((t) => {
+    const pct = t.size ? (t.written / t.size) * 100 : t.state === 'completed' ? 100 : null;
+    return {
+      state: String(t.state || '?').toUpperCase(),
+      pct: pct == null ? '—' : `${pct.toFixed(1)}%`,
+      size: t.size ? formatBytes(t.size) : '—',
+      name: t.filename || (t.dest ? path.basename(t.dest) : t.url),
+    };
+  });
+  const stateWidth = Math.max(...rows.map((r) => r.state.length), 5);
+  const pctWidth = Math.max(...rows.map((r) => r.pct.length), 4);
+  const sizeWidth = Math.max(...rows.map((r) => r.size.length), 4);
+
+  for (const r of rows) {
+    const line = `${r.state.padEnd(stateWidth)}  ${r.pct.padStart(pctWidth)}  ${r.size.padStart(sizeWidth)}  ${r.name}`;
+    console.log(r.state === 'ERROR' ? red(line) : r.state === 'COMPLETED' ? green(line) : line);
+  }
+  const dir = state.settings && state.settings.downloadDir ? state.settings.downloadDir : '(unknown)';
+  console.log(`\n${dim(`${rows.length} download(s) · ${dir}`)}`);
+}

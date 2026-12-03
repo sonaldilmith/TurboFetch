@@ -149,6 +149,28 @@ function uniquePath(destPath, fs) {
   return path.join(dir, `${stem}-${Date.now()}${ext}`);
 }
 
+/**
+ * Turn repeated `-H "Name: value"` arguments into a header object. Malformed
+ * entries are ignored rather than injected, so a stray quote cannot break a
+ * request or smuggle a second header.
+ */
+function parseHeaders(input) {
+  const list = Array.isArray(input) ? input : input ? [input] : [];
+  const out = {};
+  for (const raw of list) {
+    if (!raw) continue;
+    const text = String(raw);
+    const idx = text.indexOf(':');
+    if (idx <= 0) continue;
+    const name = text.slice(0, idx).trim().toLowerCase();
+    const value = text.slice(idx + 1).trim();
+    if (!/^[a-z0-9!#$%&'*+^_`|~.-]+$/.test(name)) continue;
+    if (!value || /[\r\n]/.test(value)) continue;
+    out[name] = value;
+  }
+  return out;
+}
+
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
@@ -246,6 +268,7 @@ module.exports = {
   planSegments,
   parseChecksums,
   b64DigestToHex,
+  parseHeaders,
   unexpectedEncoding,
   retryAfterMs,
   formatBytes,

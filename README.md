@@ -36,7 +36,7 @@ node src/cli.js get URL -> headless download straight from a terminal
 | If-Range | Resumed segments send `If-Range` (ETag or Last-Modified), so a changed remote file forces a clean restart |
 | Rate limit | Shared token bucket, so the limit covers all connections of all files |
 | Proxy | `auto` (reads HTTPS_PROXY / HTTP_PROXY / ALL_PROXY / NO_PROXY, loopback always direct), `none`, or an explicit URL with credentials; HTTPS targets are tunnelled with CONNECT and keep segmented ranges |
-| Origin auth | `--user user:pass` sends Basic credentials, including after a redirect |
+| Origin auth | `--user user:pass` sends Basic credentials, including after a redirect; `-H/--header` adds any extra header (Referer, Cookie, X-Api-Key) |
 | Server fallbacks | Works with servers that ignore `Range` (single stream) and with chunked responses of unknown size |
 | Filenames | `Content-Disposition` incl. RFC 5987, URL decoding, Windows reserved names / illegal chars, no overwrite |
 | Live UI | Local web app with per-task speed, ETA, progress, filters, settings drawer — updates over Server-Sent Events |
@@ -71,6 +71,9 @@ in-flight downloads are checkpointed and resume on the next start.
 node src\cli.js get https://example.com/ubuntu.iso
 node src\cli.js get https://example.com/a.zip https://example.com/b.zip -o D:\Downloads
 node src\cli.js get https://example.com/big.iso -c 16 --limit 2048 --retries 5
+node src\cli.js get https://example.com/private.zip -H "Referer: https://example.com/app/" --user alice:s3cret
+node src\cli.js list                  :: queue from the running engine, or the last checkpoint
+node src\cli.js list --json           :: machine-readable queue for scripts
 node src\cli.js hash D:\Downloads\big.iso
 node src\cli.js serve --no-open     :: engine only, no window
 ```
@@ -161,10 +164,10 @@ and `TURBOFETCH_PORT=8080` to pin the port.
 ## Development
 
 ```bat
-npm test               :: 38 unit + integration tests, incl. proxy (forward + CONNECT),
-                       :: Basic auth, pause/resume,
+npm test               :: 40 unit + integration tests, incl. proxy (forward + CONNECT),
+                       :: Basic auth, custom request headers, pause/resume,
                        :: dropped connections, range loss, duplicate links,
-                       :: digest mismatch, If-Range, Retry-After, gzip guard,
+                       :: digest mismatch, If-Range, Retry-After, gzip guard, headers,
                        :: rate limiting, unknown sizes
 npm run smoke          :: boots the real app, downloads through its HTTP API,
                        :: checks bytes on disk, SSE stream and clean shutdown

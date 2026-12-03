@@ -592,3 +592,55 @@ test('waits the retry-after delay on a 429 and then completes', async (t) => {
   assert.ok(elapsed >= 0.9, `waited for Retry-After (${elapsed}s)`);
   assert.equal(sha256(task.dest), crypto.createHash('sha256').update(body).digest('hex'));
 });
+
+test('extra request headers are sent (Referer-protected links)', async (t) => {
+  const body = payload(96 * 1024, 95);
+  const server = http.createServer((req, res) => {
+    res.on('error', () => {});
+    if (req.headers.referer !== 'https://example.com/app/') {
+      res.writeHead(403, { 'content-type': 'text/plain' });
+      res.end('no referer');
+      return;
+    }
+    const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+    if (m) {
+      const start = m[1] ? Number(m[1]) : 0;
+      const end = m[2] ? Math.min(Number(m[2]), body.length - 1) : body.length - 1;
+      const slice = body.subarray(start, end + 1);
+      res.writeHead(206, {
+        'content-length': slice.length,
+        'content-range': `bytes ${start}-${end}/${body.length}`,
+        'accept-ranges': 'bytes',
+      });
+      res.end(slice);
+      return;
+    }
+    res.writeHead(200, { 'content-length': body.length, 'accept-ranges': 'bytes' });
+    res.end(body);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  const dir = tmpDir('headers');
+  t.after(async () => {
+    server.closeAllConnections?.();
+    await new Promise((r) => server.close(r));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const denied = new DownloadTask({ url: `http://127.0.0.1:${port}/gated.bin`, dir, connections: 1 });
+  await denied.start();
+  assert.equal(denied.state, 'error');
+  assert.match(denied.error, /403/);
+
+  const okDir = tmpDir('headers-ok');
+  t.after(() => fs.rmSync(okDir, { recursive: true, force: true }));
+  const allowed = new DownloadTask({
+    url: `http://127.0.0.1:${port}/gated.bin`,
+    dir: okDir,
+    connections: 3,
+    headers: { referer: 'https://example.com/app/' },
+  });
+  await allowed.start();
+  assert.equal(allowed.state, 'completed', allowed.error || '');
+  assert.equal(sha256(allowed.dest), crypto.createHash('sha256').update(body).digest('hex'));
+});

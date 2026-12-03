@@ -10,6 +10,7 @@ const {
   parseContentRange,
   filenameFromUrl,
   formatBytes,
+  parseHeaders,
 } = require('../src/engine/util');
 const { TokenBucket } = require('../src/engine/tokenbucket');
 
@@ -99,4 +100,17 @@ test('TokenBucket paces consumption and is a no-op when unlimited', async () => 
   const elapsed = (Date.now() - start) / 1000;
   assert.ok(elapsed > 1.4, `expected throttling, got ${elapsed}s`);
   assert.ok(elapsed < 4.5, `throttling too aggressive, got ${elapsed}s`);
+});
+
+test('parseHeaders accepts repeated -H values and drops junk', () => {
+  assert.deepEqual(parseHeaders(['Referer: https://example.com/page', 'Cookie: a=b; c=d']), {
+    referer: 'https://example.com/page',
+    cookie: 'a=b; c=d',
+  });
+  assert.deepEqual(parseHeaders('X-Api-Key:   abc  '), { 'x-api-key': 'abc' });
+  assert.deepEqual(parseHeaders([]), {});
+  assert.deepEqual(parseHeaders(null), {});
+  assert.deepEqual(parseHeaders(['no colon here', ': empty name', 'Bad Name: v']), {});
+  assert.deepEqual(parseHeaders(['X-Evil: a\r\nInjected: b']), {}, 'CRLF injection is refused');
+  assert.deepEqual(parseHeaders(['Empty:']), {});
 });
