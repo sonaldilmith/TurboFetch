@@ -1,0 +1,21 @@
+{
+  "name": "turbofetch",
+  "version": "1.0.0",
+  "description": "TurboFetch - a multithreaded, resumable download engine for Windows 10 and 11",
+  "private": true,
+  "main": "src/server/app.js",
+  "bin": {
+    "turbofetch": "src/cli.js"
+  },
+  "scripts": {
+    "start": "node src/server/app.js",
+    "cli": "node src/cli.js",
+    "test": "node --test",
+    "smoke": "node tools/smoke.js",
+    "demo": "node tools/demo-origin.js"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "license": "MIT"
+}

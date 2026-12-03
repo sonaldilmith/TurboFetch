@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TurboFetch</title>
+<link rel="stylesheet" href="/styles.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f1720'/%3E%3Cpath d='M16 6v13m0 0 5-5m-5 5-5-5' stroke='%2334d399' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Crect x='9' y='23' width='14' height='3' rx='1.5' fill='%2334d399'/%3E%3C/svg%3E" />
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="26" height="26"><path d="M16 5v13m0 0 5.5-5.5M16 18l-5.5-5.5" stroke="url(#g)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/><rect x="8.5" y="23" width="15" height="3" rx="1.5" fill="url(#g)"/><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5eead4"/><stop offset="1" stop-color="#34d399"/></linearGradient></defs></svg>
+      </div>
+      <div class="brand-text">
+        <h1>TurboFetch</h1>
+        <p>Multithreaded download engine</p>
+      </div>
+    </div>
+
+    <div class="meters">
+      <div class="meter">
+        <span class="meter-label">Speed</span>
+        <span class="meter-value" id="globalSpeed">0 B/s</span>
+      </div>
+      <div class="meter">
+        <span class="meter-label">Active</span>
+        <span class="meter-value" id="activeCount">0</span>
+      </div>
+      <div class="meter">
+        <span class="meter-label">Data</span>
+        <span class="meter-value" id="dataTotal">0 B</span>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button class="btn ghost" id="pauseAllBtn" title="Pause the whole queue">Pause all</button>
+      <button class="btn ghost" id="resumeAllBtn" title="Resume the queue">Resume all</button>
+      <button class="btn icon" id="openDirBtn" title="Open the download folder" aria-label="Open download folder">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h7A1.5 1.5 0 0 1 19 10v7.5A1.5 1.5 0 0 1 17.5 19h-13A1.5 1.5 0 0 1 3 17.5z"/></svg>
+      </button>
+      <button class="btn icon" id="settingsBtn" title="Settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.1A1.7 1.7 0 0 0 15.1 4.7a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.1a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5.87z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <section class="addbar">
+    <form id="addForm" autocomplete="off">
+      <div class="url-field">
+        <svg class="url-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7.07 0l1.41-1.41a5 5 0 1 0-7.07-7.07L10.6 5.34"/><path d="M14 11a5 5 0 0 0-7.07 0L5.5 12.4a5 5 0 1 0 7.07 7.07l.8-.8"/></svg>
+        <input id="urlInput" type="text" placeholder="Paste a download link (one per line for batches)" spellcheck="false" />
+      </div>
+      <button class="btn primary" type="submit" id="addBtn">Add download</button>
+    </form>
+    <div class="hints">
+      <span id="dirHint" class="hint">Saving to …</span>
+      <span class="hint-sep">•</span>
+      <span id="engineHint" class="hint">8 connections per file</span>
+    </div>
+  </section>
+
+  <main class="list-wrap">
+    <div class="list-head">
+      <div class="filters" role="tablist">
+        <button class="chip is-active" data-filter="all">All</button>
+        <button class="chip" data-filter="active">Active</button>
+        <button class="chip" data-filter="completed">Done</button>
+        <button class="chip" data-filter="error">Failed</button>
+      </div>
+      <button class="btn link" id="clearBtn">Clear finished</button>
+    </div>
+    <div id="taskList" class="task-list"></div>
+    <div id="empty" class="empty" hidden>
+      <div class="empty-art" aria-hidden="true">
+        <svg viewBox="0 0 120 90" width="150" height="112">
+          <rect x="14" y="16" width="92" height="60" rx="10" fill="#101a23" stroke="#1e2c38"/>
+          <path d="M60 32v20m0 0 7-7m-7 7-7-7" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <rect x="42" y="64" width="36" height="3.5" rx="1.75" fill="#34d399"/>
+          <circle cx="26" cy="26" r="2.6" fill="#1e2c38"/><circle cx="34" cy="26" r="2.6" fill="#1e2c38"/><circle cx="42" cy="26" r="2.6" fill="#1e2c38"/>
+        </svg>
+      </div>
+      <h2>Nothing downloading yet</h2>
+      <p>Paste a link above. Files are split across several connections and resume automatically after a pause, a network drop or an app restart.</p>
+    </div>
+  </main>
+</div>
+
+<div class="drawer" id="settingsDrawer" hidden>
+  <div class="drawer-panel">
+    <header class="drawer-head">
+      <h2>Settings</h2>
+      <button class="btn icon" id="closeSettings" aria-label="Close settings">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <form id="settingsForm" class="drawer-body">
+      <label class="field">
+        <span>Download folder</span>
+        <input id="setDir" type="text" spellcheck="false" />
+      </label>
+      <label class="field">
+        <span>Connections per file <em id="connVal">8</em></span>
+        <input id="setConnections" type="range" min="1" max="32" step="1" />
+      </label>
+      <label class="field">
+        <span>Simultaneous downloads <em id="maxVal">3</em></span>
+        <input id="setMaxActive" type="range" min="1" max="16" step="1" />
+      </label>
+      <label class="field">
+        <span>Speed limit (KB/s, 0 = unlimited)</span>
+        <input id="setSpeed" type="number" min="0" step="64" />
+      </label>
+      <label class="field">
+        <span>Retries per connection</span>
+        <input id="setRetries" type="number" min="0" max="10" step="1" />
+      </label>
+      <label class="toggle">
+        <input id="setAutoResume" type="checkbox" />
+        <span>Resume unfinished downloads on start</span>
+      </label>
+      <label class="toggle">
+        <input id="setInsecure" type="checkbox" />
+        <span>Allow invalid TLS certificates</span>
+      </label>
+      <div class="drawer-actions">
+        <button class="btn primary" type="submit">Save settings</button>
+        <button class="btn ghost" type="button" id="resetSettings">Reset</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toasts" class="toasts"></div>
+<script src="/app.js"></script>
+</body>
+</html>

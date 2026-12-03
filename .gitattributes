@@ -1,0 +1,8 @@
+* text=auto eol=lf
+
+# Windows launchers must keep CRLF so cmd.exe parses them reliably.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+*.png binary
+*.zip binary
