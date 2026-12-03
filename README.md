@@ -1,5 +1,7 @@
 # TurboFetch
 
+[![tests](https://github.com/sonaldilmith/TurboFetch/actions/workflows/test.yml/badge.svg)](https://github.com/sonaldilmith/TurboFetch/actions/workflows/test.yml)
+
 A download engine for **Windows 10 and 11** — a real segmented downloader, not a
 `curl` wrapper. It splits each file across several HTTP connections, checkpoints
 progress to disk so any download survives a pause, a dropped connection, an app
