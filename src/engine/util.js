@@ -154,6 +154,33 @@ function clamp(value, min, max) {
 }
 
 /**
+ * Returns the response content-encoding when the origin compressed a body we
+ * asked to be uncompressed. Segmented downloads cannot work with a compressed
+ * stream: byte offsets and Content-Length would no longer describe the file.
+ */
+function unexpectedEncoding(headers = {}) {
+  const enc = String(headers['content-encoding'] || '').trim().toLowerCase();
+  if (!enc || enc === 'identity') return null;
+  return enc;
+}
+
+/**
+ * Parse Retry-After (delta-seconds or HTTP-date) into milliseconds.
+ * Used for 429/503 so we wait as long as the origin asked, within limits.
+ */
+function retryAfterMs(headers = {}, maxMs = 60000) {
+  const raw = headers['retry-after'];
+  if (!raw) return null;
+  const value = String(raw).trim();
+  if (/^\d+(\.\d+)?$/.test(value)) {
+    return clamp(Math.round(Number(value) * 1000), 0, maxMs);
+  }
+  const at = Date.parse(value);
+  if (Number.isFinite(at)) return clamp(at - Date.now(), 0, maxMs);
+  return null;
+}
+
+/**
  * Turn a base64 digest header value into lowercase hex.
  * Azure sends `x-ms-blob-content-md5`, S3 sends `x-amz-checksum-*`,
  * GCS sends `x-goog-hash: md5=...`, RFC 9530 uses `sha-256=:...:`.
@@ -219,6 +246,8 @@ module.exports = {
   planSegments,
   parseChecksums,
   b64DigestToHex,
+  unexpectedEncoding,
+  retryAfterMs,
   formatBytes,
   formatSpeed,
   formatEta,

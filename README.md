@@ -25,9 +25,10 @@ node src/cli.js get URL -> headless download straight from a terminal
 | Segmented transfer | Probes `Content-Length` + `Accept-Ranges`, then splits the file into up to 32 byte ranges transferred in parallel |
 | Resume | Checkpoints every segment in `<file>.tfmeta` next to a `<file>.tfpart` payload; a fresh app instance picks up mid-file |
 | Safe output | The destination name only appears when the file is complete and verified — never a half-written `.exe` |
-| Retry | Per-connection exponential backoff (0.5s → 15s), resumes from the exact byte that failed |
+| Retry | Per-connection exponential backoff (0.5s → 15s), resumes from the exact byte that failed; `429`/`503` honour the origin's `Retry-After` instead of retrying blind |
 | Queue | Configurable simultaneous downloads, pause/resume per task or for the whole queue |
 | Name safety | Destination names are reserved across the whole queue, so adding the same link twice at once yields two files instead of two writers on one part file |
+| Preflight | Refuses a compressed body (`content-encoding` other than identity) and fails fast when the disk cannot hold the file, instead of discovering it halfway |
 | Digest check | Any digest the origin advertises (`Content-MD5`, `x-ms-blob-content-md5`, `x-amz-checksum-*`, `x-goog-hash`, RFC 9530 `Digest`) is verified after transfer; a mismatch is reported and the bytes are kept as `<file>.corrupt` instead of being published |
 | Range loss | If the origin answers a partial request with the whole body mid-transfer, the task restarts as one stream rather than mixing bytes from two responses |
 | If-Range | Resumed segments send `If-Range` (ETag or Last-Modified), so a changed remote file forces a clean restart |
@@ -156,9 +157,10 @@ and `TURBOFETCH_PORT=8080` to pin the port.
 ## Development
 
 ```bat
-npm test               :: 25 unit + integration tests, incl. pause/resume,
+npm test               :: 27 unit + integration tests, incl. pause/resume,
                        :: dropped connections, range loss, duplicate links,
-                       :: digest mismatch, If-Range, rate limiting, unknown sizes
+                       :: digest mismatch, If-Range, Retry-After, gzip guard,
+                       :: rate limiting, unknown sizes
 npm run smoke          :: boots the real app, downloads through its HTTP API,
                        :: checks bytes on disk, SSE stream and clean shutdown
 node tools/demo-origin.js   :: slow 60 MB test origin on port 7801

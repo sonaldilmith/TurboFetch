@@ -34,11 +34,12 @@ function payload(size, seed = 7) {
  *   headers: extra response headers
  */
 async function serve(body, options = {}) {
-  const { ranges = true, delayMs = 0, headers = {}, chunkSize = 16 * 1024, noLength = false, onRequest } = options;
+  const { ranges = true, delayMs = 0, headers = {}, chunkSize = 16 * 1024, noLength = false, onRequest, respond } = options;
 
   const server = http.createServer(async (req, res) => {
     res.on('error', () => {}); // clients hang up on purpose in these tests
     if (onRequest) onRequest(req);
+    if (respond && respond(req, res, { body })) return; // custom answer (e.g. 429)
     const extra = { ...headers };
     const range = ranges ? req.headers.range : null;
 
@@ -539,5 +540,55 @@ test('resumed range requests carry If-Range so a changed file restarts', async (
   assert.equal(task.state, 'completed', task.error || '');
   assert.ok(ifRanges.length > 0, 'the resumed segment sent If-Range');
   assert.equal(ifRanges[0], '"rev-1"');
+  assert.equal(sha256(task.dest), crypto.createHash('sha256').update(body).digest('hex'));
+});
+
+test('refuses a compressed response instead of writing a broken file', async (t) => {
+  const body = payload(64 * 1024, 91);
+  const srv = await serve(body, { headers: { 'content-encoding': 'gzip' } });
+  const dir = tmpDir('gzip');
+  t.after(async () => {
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const task = new DownloadTask({ url: srv.url('/packed.bin'), dir });
+  await task.start();
+
+  assert.equal(task.state, 'error');
+  assert.match(task.error, /compressed/i);
+  assert.equal(fs.existsSync(task.dest), false);
+});
+
+test('waits the retry-after delay on a 429 and then completes', async (t) => {
+  const body = payload(160 * 1024, 92);
+  let seen = 0;
+  const srv = await serve(body, {
+    onRequest: () => {
+      seen += 1;
+    },
+    respond: (req, res) => {
+      if (seen === 2) {
+        res.writeHead(429, { 'retry-after': '1', 'content-type': 'text/plain' });
+        res.end('slow down');
+        return true;
+      }
+      return false;
+    },
+  });
+
+  const dir = tmpDir('429');
+  t.after(async () => {
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const task = new DownloadTask({ url: srv.url('/busy.bin'), dir, connections: 2, retries: 3 });
+  const started = Date.now();
+  await task.start();
+  const elapsed = (Date.now() - started) / 1000;
+
+  assert.equal(task.state, 'completed', task.error || '');
+  assert.ok(elapsed >= 0.9, `waited for Retry-After (${elapsed}s)`);
   assert.equal(sha256(task.dest), crypto.createHash('sha256').update(body).digest('hex'));
 });

@@ -8,6 +8,8 @@ const {
   parseChecksums,
   filenameFromUrl,
   sanitizeFilename,
+  unexpectedEncoding,
+  retryAfterMs,
 } = require('./util');
 
 /**
@@ -57,6 +59,15 @@ async function probe(rawUrl, opts = {}) {
   info.etag = h.etag || null;
   info.lastModified = h['last-modified'] || null;
 
+  const encoding = unexpectedEncoding(h);
+  if (encoding) {
+    res.destroy();
+    throw new Error(
+      `The origin compressed the response (content-encoding: ${encoding}). ` +
+        'TurboFetch needs an uncompressed stream for segmented, resumable downloads.',
+    );
+  }
+
   const range = parseContentRange(h['content-range']);
   const dispositionName = parseContentDisposition(h['content-disposition']);
   const digests = parseChecksums(h);
@@ -78,6 +89,12 @@ async function probe(rawUrl, opts = {}) {
   } else if (status === 416) {
     info.ranges = true;
     info.size = 0;
+  } else if (status === 429 || status === 503) {
+    res.destroy();
+    const wait = retryAfterMs(h);
+    throw new Error(
+      `Server is busy (HTTP ${status})` + (wait != null ? `, asked to retry in ${Math.round(wait / 1000)}s` : ''),
+    );
   } else if (status >= 400) {
     res.destroy();
     throw new Error(`Server responded with HTTP ${status}${status === 403 || status === 401 ? ' (access denied)' : ''}`);

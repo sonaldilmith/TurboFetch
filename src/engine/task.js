@@ -7,7 +7,7 @@ const { EventEmitter } = require('node:events');
 
 const { probe } = require('./probe');
 const { openStream } = require('./net');
-const { planSegments, uniquePath, sanitizeFilename, sleep } = require('./util');
+const { planSegments, uniquePath, sanitizeFilename, sleep, formatBytes, unexpectedEncoding, retryAfterMs } = require('./util');
 
 const META_VERSION = 1;
 
@@ -235,9 +235,30 @@ class DownloadTask extends EventEmitter {
       this.written = 0;
     }
 
+    this.checkDiskSpace(this.size);
     this.openFile();
     this.saveMeta(true);
     this.emit('update');
+  }
+
+  /** Fail fast instead of discovering a full disk halfway through a 4 GB file. */
+  checkDiskSpace(needed) {
+    if (!this.partPath || !Number.isFinite(needed) || needed <= 0) return;
+    let free;
+    try {
+      const st = fs.statfsSync(path.dirname(this.partPath));
+      free = Number(st.bavail) * Number(st.bsize);
+    } catch {
+      return; // statfs is not available everywhere; the write will report ENOSPC
+    }
+    if (!Number.isFinite(free)) return;
+    const reserve = 8 * 1024 * 1024; // leave room for the meta file and the rename
+    if (free < needed + reserve) {
+      throw new Error(
+        `Not enough free disk space in ${path.dirname(this.partPath)}: ` +
+          `${formatBytes(needed)} needed, ${formatBytes(free)} available`,
+      );
+    }
   }
 
   canResume(saved) {
@@ -368,9 +389,32 @@ class DownloadTask extends EventEmitter {
           this.written = this.totalDone();
           return;
         }
+
+        // Honour 429/503 back-off hints instead of hammering a busy origin.
+        if (status === 429 || status === 503) {
+          res.destroy();
+          attempt += 1;
+          if (attempt > this.retries) throw new Error(`HTTP ${status} (origin is rate limiting)`);
+          const wait = retryAfterMs(res.headers, 60000);
+          this.emit('update');
+          await sleep(wait != null ? Math.max(wait, 500) : Math.min(15000, 500 * 2 ** (attempt - 1)));
+          continue;
+        }
+
         if (status !== 200 && status !== 206) {
           res.destroy();
           throw new Error(`HTTP ${status} while downloading`);
+        }
+
+        const encoding = unexpectedEncoding(res.headers);
+        if (encoding) {
+          res.destroy();
+          const err = new Error(
+            `The origin compressed the response (content-encoding: ${encoding}). ` +
+              'TurboFetch needs an uncompressed stream for segmented, resumable downloads.',
+          );
+          err.fatal = true; // retrying will not change the answer
+          throw err;
         }
 
         const writeBase = seg.end != null ? seg.start : 0;
@@ -392,7 +436,7 @@ class DownloadTask extends EventEmitter {
       } catch (err) {
         if (!alive()) return;
         if (err && err.name === 'AbortError') return;
-        if (err && err.restart) throw err; // no point retrying the same range
+        if (err && (err.restart || err.fatal)) throw err; // retrying cannot help
         attempt += 1;
         if (attempt > this.retries) throw err;
         const backoff = Math.min(15000, 500 * 2 ** (attempt - 1));
